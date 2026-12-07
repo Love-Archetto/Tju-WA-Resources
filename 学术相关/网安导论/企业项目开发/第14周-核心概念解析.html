@@ -1,0 +1,991 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>第 14 周核心概念解析：流与流表</title>
+    <style>
+        :root {
+            --bg: #f8fafc; --text: #1e293b; --muted: #64748b;
+            --primary: #2563eb; --accent: #ea580c; --success: #16a34a;
+            --danger: #dc2626; --warning: #d97706;
+            --border: #cbd5e1; --box: #ffffff; --shadow: 0 4px 12px rgba(0,0,0,0.08);
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html, body { height: 100%; overflow: hidden; font-family: "Microsoft YaHei", "PingFang SC", sans-serif; background: var(--bg); color: var(--text); }
+        .deck { position: relative; width: 100%; height: 100%; }
+        .slide {
+            position: absolute; inset: 0; padding: 4vh 5vw 14vh;
+            opacity: 0; pointer-events: none; transform: translateX(30px);
+            transition: opacity 0.35s ease, transform 0.35s ease;
+            display: flex; flex-direction: column; background: var(--bg); overflow-y: auto;
+        }
+        .slide.active { opacity: 1; pointer-events: all; transform: translateX(0); z-index: 1; }
+        h1 { font-size: 2.6rem; font-weight: 700; line-height: 1.3; margin-bottom: 0.4em; }
+        h2 { font-size: 1.8rem; font-weight: 700; margin-bottom: 0.6em; color: var(--primary); padding-bottom: 0.3em; border-bottom: 3px solid var(--primary); }
+        h3 { font-size: 1.15rem; font-weight: 700; color: var(--accent); margin: 0.6em 0 0.4em; }
+        p, li { font-size: 1.05rem; line-height: 1.75; }
+        ul, ol { margin-left: 1.6em; margin-top: 0.4em; }
+        li { margin-bottom: 0.3em; }
+        .subtitle { font-size: 1.3rem; color: var(--muted); margin-bottom: 1em; line-height: 1.7; }
+        .center { text-align: center; align-items: center; justify-content: center; }
+        .muted { color: var(--muted); }
+        .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 2vw; }
+        .box { background: var(--box); border: 1px solid var(--border); border-radius: 10px; padding: 1em; box-shadow: var(--shadow); display: flex; flex-direction: column; }
+        .box h3 { margin-top: 0; }
+        table { border-collapse: collapse; width: 100%; background: var(--box); box-shadow: var(--shadow); border-radius: 8px; overflow: hidden; font-size: 0.95rem; }
+        th, td { border: 1px solid var(--border); padding: 8px 12px; text-align: left; }
+        th { background: var(--primary); color: #fff; font-weight: 600; white-space: nowrap; }
+        tr:nth-child(even) td { background: #f1f5f9; }
+        .callout { background: #fff7ed; border-left: 5px solid var(--accent); border-radius: 6px; padding: 0.7em 1em; margin: 0.6em 0; }
+        .callout.blue { background: #eff6ff; border-left-color: var(--primary); }
+        .callout.green { background: #f0fdf4; border-left-color: var(--success); }
+        .nav {
+            position: fixed; bottom: 2.5vh; right: 2vw; z-index: 10;
+            display: flex; gap: 8px; align-items: center;
+            background: var(--box); border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px; box-shadow: var(--shadow);
+        }
+        .nav button { background: var(--primary); color: #fff; border: none; border-radius: 8px; padding: 8px 16px; font-size: 1rem; cursor: pointer; font-family: inherit; }
+        .nav button:hover { background: #1d4ed8; }
+        .nav .page { color: var(--muted); font-size: 0.95rem; min-width: 4em; text-align: center; }
+        code { background: #e2e8f0; border-radius: 4px; padding: 1px 6px; font-family: Consolas, monospace; font-size: 0.9em; }
+        pre { background: #0f172a; color: #e2e8f0; border-radius: 8px; padding: 0.8em 1em; font-size: 0.95rem; line-height: 1.6; overflow-x: auto; }
+        pre code { background: none; color: inherit; padding: 0; }
+        /* 问答专用样式 */
+        .q-badge {
+            display: inline-flex; align-items: center; justify-content: center;
+            background: var(--primary); color: #fff; border-radius: 50%;
+            width: 3.2rem; height: 3.2rem; font-size: 1.6rem; font-weight: 800; margin-bottom: 0.5em;
+        }
+        .q-text { font-size: 2.2rem; font-weight: 800; line-height: 1.4; margin: 0.3em 0 0.6em; }
+        .q-hint { font-size: 1.15rem; color: var(--muted); line-height: 1.8; }
+        .a-tag {
+            display: inline-block; background: var(--success); color: #fff;
+            border-radius: 6px; padding: 2px 14px; font-size: 1rem; font-weight: 700; margin-bottom: 0.5em;
+        }
+        .a-ref { color: var(--muted); font-size: 0.95rem; margin-bottom: 0.8em; }
+        .flow { display: flex; align-items: center; justify-content: center; gap: 0.5em; flex-wrap: wrap; margin: 0.8em 0; }
+        .flow .node { background: var(--box); border: 2px solid var(--primary); border-radius: 8px; padding: 0.5em 0.9em; font-size: 0.95rem; font-weight: 600; box-shadow: var(--shadow); }
+        .flow .node.new { border-color: var(--accent); background: #fff7ed; }
+        .flow .node.out { border-color: var(--success); background: #dcfce7; }
+        .flow .arrow { color: var(--muted); font-size: 1.3rem; font-weight: 700; }
+        /* 一语中的：醒目重点句 */
+        .punchline {
+            margin: 0.8em auto; padding: 0.7em 1.6em; max-width: 920px;
+            font-size: 2rem; font-weight: 800; text-align: center; line-height: 1.5;
+            color: #fff; background: linear-gradient(135deg, #1d4ed8, #2563eb 55%, #ea580c);
+            border-radius: 14px; box-shadow: 0 8px 24px rgba(37,99,235,0.35);
+            letter-spacing: 0.05em;
+        }
+        .punchline small { display: block; font-size: 0.95rem; font-weight: 500; opacity: 0.85; margin-top: 0.4em; letter-spacing: 0; }
+        /* 归并动图场景：包流 → flow_table → 存储结构 */
+        .ft-scene {
+            display: grid; grid-template-columns: 1.1fr auto auto auto 1.5fr;
+            gap: 10px; align-items: center; margin: 0.6em 0; padding: 20px 16px;
+            background: var(--box); border: 1px solid var(--border);
+            border-radius: 12px; box-shadow: var(--shadow);
+        }
+        .ft-arr { color: var(--muted); font-size: 1.6rem; font-weight: 800; }
+        /* 水管：包在其中持续流动 */
+        .ft-pipe-wrap { min-width: 0; }
+        .ft-pipe {
+            position: relative; height: 86px; border: 3px solid #94a3b8;
+            border-radius: 43px; overflow: hidden;
+            background: linear-gradient(#dbeafe, #eff6ff);
+        }
+        .ft-pipe::before {
+            content: ''; position: absolute; inset: 0;
+            background: repeating-linear-gradient(90deg, rgba(37,99,235,0.10) 0 16px, transparent 16px 32px);
+            animation: ftPipeFlow 0.9s linear infinite;
+        }
+        @keyframes ftPipeFlow { to { transform: translateX(32px); } }
+        .ft-drop {
+            position: absolute; top: 50%; transform: translateY(-50%);
+            padding: 5px 10px; border-radius: 6px; color: #fff; white-space: nowrap;
+            font-size: 0.78rem; font-weight: 700; box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+            animation: ftDrift 4.2s linear infinite;
+        }
+        @keyframes ftDrift {
+            0%   { left: -70px; opacity: 0; }
+            8%   { opacity: 1; }
+            86%  { opacity: 1; }
+            100% { left: 100%; opacity: 0; }
+        }
+        .p-tcp  { background: #2563eb; }
+        .p-udp  { background: #ea580c; }
+        .p-icmp { background: #16a34a; }
+        .ft-pipe-label { text-align: center; color: var(--muted); font-size: 0.85rem; margin-top: 6px; }
+        /* 机器盒 */
+        .ft-machine {
+            width: 160px; padding: 18px 10px; text-align: center;
+            border: 3px solid var(--primary); border-radius: 14px; background: #eff6ff;
+            transition: box-shadow 0.25s;
+        }
+        .ft-machine.pulse { box-shadow: 0 0 0 12px rgba(37,99,235,0.18); }
+        .ft-machine-title { font-size: 1.1rem; font-weight: 800; color: var(--primary); font-family: Consolas, monospace; }
+        .ft-machine-sub { font-size: 0.82rem; color: var(--muted); margin-top: 4px; }
+        /* 存储结构：table_ 哈希桶 */
+        .ft-table {
+            min-width: 0; border: 2px dashed var(--border); border-radius: 10px;
+            padding: 10px 12px; background: #fcfcfd;
+        }
+        .ft-table-title { font-family: Consolas, monospace; font-weight: 700; font-size: 0.88rem; margin-bottom: 8px; }
+        .ft-bucket {
+            display: flex; align-items: center; gap: 7px; padding: 7px 8px;
+            border: 1px solid var(--border); border-radius: 8px; background: #fff;
+            margin-bottom: 6px; font-size: 0.82rem; opacity: 0.4; transition: opacity 0.3s;
+        }
+        .ft-bucket:last-child { margin-bottom: 0; }
+        .ft-bucket.on { opacity: 1; }
+        .ft-bucket-no { background: #e2e8f0; border-radius: 5px; padding: 1px 7px; font-family: Consolas, monospace; font-size: 0.72rem; white-space: nowrap; }
+        .ft-key { font-family: Consolas, monospace; font-size: 0.72rem; white-space: nowrap; color: var(--text); }
+        .ft-bucket .ft-arr2 { color: var(--muted); font-weight: 700; }
+        .ft-entry { margin-left: auto; font-family: Consolas, monospace; font-size: 0.76rem; white-space: nowrap; }
+        .ft-entry b { color: var(--accent); }
+        @keyframes ftBump { 0% { transform: scale(1); } 40% { transform: scale(1.08); } 100% { transform: scale(1); } }
+        .ft-bucket.bump { animation: ftBump 0.35s ease; }
+        .ft-caption { text-align: center; color: var(--muted); font-size: 0.9rem; margin-top: 0.2em; }
+        /* 问题3：FlowRecord 与 FlowTable 嵌套关系图 */
+        .fr-wrap { display: grid; grid-template-columns: 1.5fr auto 1fr; gap: 14px; align-items: center; margin: 0.6em 0; }
+        .fr-outer {
+            border: 3px solid var(--primary); border-radius: 14px; background: #eff6ff; padding: 12px 14px;
+        }
+        .fr-outer-title { font-family: Consolas, monospace; font-weight: 800; color: var(--primary); font-size: 1.05rem; margin-bottom: 6px; }
+        .fr-map {
+            border: 2px dashed var(--border); border-radius: 10px; background: #fcfcfd; padding: 8px 10px;
+        }
+        .fr-map-title { font-family: Consolas, monospace; font-size: 0.8rem; color: var(--muted); margin-bottom: 6px; }
+        .fr-entry {
+            display: flex; align-items: center; gap: 8px; background: #fff;
+            border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; margin-bottom: 6px; font-size: 0.8rem;
+        }
+        .fr-entry:last-child { margin-bottom: 0; }
+        .fr-rec {
+            background: #dcfce7; border: 2px solid var(--success); border-radius: 6px;
+            padding: 3px 8px; font-family: Consolas, monospace; font-size: 0.75rem; font-weight: 700; white-space: nowrap;
+        }
+        .fr-meta { font-family: Consolas, monospace; font-size: 0.72rem; color: var(--muted); }
+        .fr-out { display: flex; flex-direction: column; gap: 10px; }
+        .fr-outcard {
+            border: 2px solid var(--success); border-radius: 10px; background: #f0fdf4;
+            padding: 10px 12px; font-size: 0.9rem; box-shadow: var(--shadow);
+        }
+        .fr-outcard .t { font-weight: 800; color: var(--success); font-family: Consolas, monospace; }
+        /* 问题4：字段重叠高亮 */
+        td.dup { background: #fef3c7 !important; font-weight: 700; }
+        /* 附页：FlowRecord 字段思维导图 */
+        .mind { display: grid; grid-template-columns: 230px 48px 1fr; align-items: stretch; margin: 0.6em 0; }
+        .mind-root {
+            align-self: center; background: linear-gradient(135deg, #1d4ed8, #2563eb);
+            color: #fff; border-radius: 14px; padding: 20px 16px; text-align: center;
+            font-weight: 800; font-size: 1.2rem; font-family: Consolas, monospace;
+            box-shadow: 0 8px 20px rgba(37,99,235,0.3); line-height: 1.5;
+        }
+        .mind-root small { display: block; font-size: 0.8rem; font-weight: 500; opacity: 0.9; font-family: inherit; margin-top: 4px; }
+        .mind-trunk { position: relative; }
+        .mind-trunk::before { content: ''; position: absolute; left: 50%; top: 10%; bottom: 10%; width: 3px; background: #94a3b8; }
+        .mind-trunk::after { content: ''; position: absolute; left: 0; top: 50%; width: 50%; height: 3px; background: #94a3b8; }
+        .mind-branches { display: flex; flex-direction: column; gap: 12px; }
+        .mind-branch {
+            position: relative; background: var(--box); border: 1px solid var(--border);
+            border-left: 6px solid var(--primary); border-radius: 10px;
+            padding: 8px 14px; box-shadow: var(--shadow);
+        }
+        .mind-branch::before { content: ''; position: absolute; left: -26px; top: 50%; width: 26px; height: 3px; background: #94a3b8; }
+        .mind-branch.b-id    { border-left-color: #2563eb; }
+        .mind-branch.b-proto { border-left-color: #ea580c; }
+        .mind-branch.b-time  { border-left-color: #7c3aed; }
+        .mind-branch.b-cnt   { border-left-color: #16a34a; }
+        .mb-head { font-weight: 800; font-size: 0.98rem; margin-bottom: 3px; }
+        .b-id .mb-head    { color: #2563eb; }
+        .b-proto .mb-head { color: #ea580c; }
+        .b-time .mb-head  { color: #7c3aed; }
+        .b-cnt .mb-head   { color: #16a34a; }
+        .leaf {
+            display: inline-block; background: #f1f5f9; border: 1px solid var(--border);
+            border-radius: 6px; padding: 2px 10px; margin: 2px 6px 2px 0; font-size: 0.86rem;
+        }
+        .leaf b { font-family: Consolas, monospace; }
+        .mb-note { color: var(--muted); font-size: 0.82rem; margin-top: 3px; }
+        /* 方法思维导图分支色 */
+        .mind-branch.m-proc  { border-left-color: #2563eb; }
+        .mind-branch.m-flush { border-left-color: #ea580c; }
+        .mind-branch.m-close { border-left-color: #16a34a; }
+        .mind-branch.m-count { border-left-color: #7c3aed; }
+        .m-proc .mb-head  { color: #2563eb; }
+        .m-flush .mb-head { color: #ea580c; }
+        .m-close .mb-head { color: #16a34a; }
+        .m-count .mb-head { color: #7c3aed; }
+        /* process_packet 流程动图 */
+        .pp-scenario { text-align: center; font-weight: 800; font-size: 1.05rem; color: var(--primary); margin-bottom: 4px; min-height: 1.6em; }
+        .pp-chart { position: relative; max-width: 900px; margin: 0 auto; width: 100%; }
+        .pp-row { display: flex; justify-content: center; gap: 20px; align-items: stretch; }
+        .pp-row.pp-split { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .pp-down { text-align: center; color: var(--muted); line-height: 1.1; font-size: 0.9rem; }
+        .pp-node {
+            background: #fff; border: 2px solid var(--primary); border-radius: 10px;
+            padding: 6px 16px; text-align: center; font-size: 0.92rem; font-weight: 700;
+            box-shadow: var(--shadow); transition: box-shadow 0.3s, border-color 0.3s, background 0.3s;
+            max-width: 460px;
+        }
+        .pp-node small { display: block; font-weight: 400; color: var(--muted); font-size: 0.78rem; margin-top: 2px; }
+        .pp-node.on { border-color: var(--accent); background: #fff7ed; box-shadow: 0 0 0 7px rgba(234,88,12,0.16); }
+        .pp-node.pp-end { border-color: var(--success); }
+        .pp-exit {
+            border: 2px dashed var(--danger); color: var(--danger); border-radius: 10px;
+            padding: 6px 14px; background: #fff; font-size: 0.85rem; font-weight: 700; text-align: center;
+            align-self: center; transition: box-shadow 0.3s, background 0.3s;
+        }
+        .pp-exit small { display: block; font-weight: 400; font-size: 0.75rem; }
+        .pp-exit.on { background: #fee2e2; box-shadow: 0 0 0 7px rgba(220,38,38,0.15); }
+        .pp-token {
+            position: absolute; width: 18px; height: 18px; border-radius: 50%;
+            background: var(--primary); box-shadow: 0 0 0 5px rgba(37,99,235,0.28);
+            transition: top 0.55s ease, left 0.55s ease, background 0.3s; z-index: 5; top: 0; left: 0;
+        }
+        .pp-caption { text-align: center; min-height: 1.8em; font-size: 0.98rem; margin-top: 6px; font-weight: 600; }
+        /* flush_expired 动图：扫描 → dead 名单 → out 移交 */
+        .fl-scene { display: grid; grid-template-columns: 1.35fr 1fr 1fr; gap: 12px; max-width: 1000px; margin: 0.4em auto; width: 100%; }
+        .fl-panel { border: 2px dashed var(--border); border-radius: 10px; padding: 10px 12px; background: #fcfcfd; min-height: 240px; transition: border-color 0.3s, box-shadow 0.3s; }
+        .fl-panel.hot { border-color: var(--accent); box-shadow: 0 0 0 5px rgba(234,88,12,0.12); }
+        .fl-panel-title { font-family: Consolas, monospace; font-weight: 700; font-size: 0.85rem; margin-bottom: 8px; }
+        .fl-row {
+            display: flex; align-items: center; gap: 8px; border: 1px solid var(--border);
+            border-radius: 8px; background: #fff; padding: 7px 10px; margin-bottom: 6px;
+            font-size: 0.84rem; transition: opacity 0.3s, border-color 0.3s, box-shadow 0.3s;
+        }
+        .fl-row.scan { border-color: var(--accent); box-shadow: 0 0 0 5px rgba(234,88,12,0.15); }
+        .fl-row.gone { opacity: 0.35; border-style: dashed; }
+        .fl-name { font-weight: 800; white-space: nowrap; }
+        .fl-state { font-family: Consolas, monospace; font-size: 0.74rem; color: var(--muted); }
+        .fl-verdict { margin-left: auto; font-weight: 800; font-size: 0.8rem; white-space: nowrap; }
+        .fl-verdict.yes { color: var(--danger); }
+        .fl-verdict.no { color: var(--success); }
+        .fl-chip {
+            display: inline-block; background: #e2e8f0; border-radius: 6px; padding: 3px 10px;
+            margin: 2px 4px 2px 0; font-family: Consolas, monospace; font-size: 0.8rem; font-weight: 700;
+            animation: ftBump 0.35s ease;
+        }
+        .fl-chip.rec { background: #dcfce7; border: 1px solid var(--success); }
+        .fl-step { text-align: center; font-weight: 800; font-size: 1.02rem; color: var(--primary); min-height: 1.6em; margin-bottom: 2px; }
+        .fl-row.pick { border-color: #2563eb; box-shadow: 0 0 0 5px rgba(37,99,235,0.15); }
+    </style>
+</head>
+<body>
+<div class="deck">
+
+    <!-- 1 封面 -->
+    <section class="slide center">
+        <h1>第 14 周核心概念解析</h1>
+        <p class="subtitle">流 · flow_table · FlowRecord · 四个方法<br>问题驱动，逐层解析</p>
+        <p class="q-hint">使用方法：每个问题先呈现，请大家先想 30 秒，再翻页看解答。<br>问题之间层层递进——后面的问题都建立在前面的答案之上。</p>
+    </section>
+
+    <!-- 2 问题1 -->
+    <section class="slide center">
+        <div class="q-badge">问</div>
+        <p class="q-text">问题 1：如何理解"流"？</p>
+        <p class="q-hint">提示两个思考角度：<br>① 从设计出发——本周为什么要造"流"这个概念？没有它行不行？<br>② 从区别出发——"流"和第 13 周的"连接"是一回事吗？</p>
+    </section>
+
+    <!-- 3 问题1 解答·设计角度 -->
+    <section class="slide">
+        <span class="a-tag">答 · 设计角度</span>
+        <p class="a-ref">问题 1：如何理解"流"？—— 为什么需要这个概念</p>
+        <h3>包级数据回答不了我们真正关心的问题</h3>
+        <p>抓包得到的是一串孤立的包。包级记录能告诉我们"某个瞬间网线上过了什么"，但回答不了：</p>
+        <ul>
+            <li>谁和谁在通信？（端点关系）</li>
+            <li>这次通信传了多少包、多少字节？（通信量）</li>
+            <li>什么时候开始、什么时候结束、持续了多久？（时间范围）</li>
+        </ul>
+        <div class="flow">
+            <span class="node">40 个孤立的包</span><span class="arrow">→</span>
+            <span class="node new">按规则归并</span><span class="arrow">→</span>
+            <span class="node out">6 条流：每条是一段通信的完整统计记录</span>
+        </div>
+        <h3>流是人为制定的统计规则，不是协议给的</h3>
+        <p>网络协议里没有"流"这个实体——线上跑的只有包。<strong>流是我们为了统计而发明的聚合单位</strong>：把"同一五元组、时间上连续的一段通信"聚合为一条统计记录。这条规则由我们定义（计划书 4.4 节），因此：判同规则、字节口径、超时阈值全部由人为固定，全班统一才能与 Wireshark 比对。</p>
+        <div class="callout blue">
+            <p><strong>设计的必然性：</strong>没有"流"，引擎只能逐包处理——数据处理后即弃，无法统计、无法比对、无法入库。流是包与业务问题之间的桥梁。第 14 周的全部工作，就是把这条统计规则实现为代码。</p>
+        </div>
+        <div class="punchline">数据在包里，规律在流里。</div>
+    </section>
+
+    <!-- 4 问题1 解答·与连接的区别 -->
+    <section class="slide">
+        <span class="a-tag">答 · 与连接的区别</span>
+        <p class="a-ref">问题 1：如何理解"流"？—— 流 ≠ 连接</p>
+        <table>
+            <tr><th></th><th>连接（第 13 周）</th><th>流（第 14 周）</th></tr>
+            <tr><td><strong>概念来源</strong></td><td>TCP 协议的规定：SYN 建立、FIN 关闭</td><td>人为的统计规则：同一五元组、时间连续的一段通信</td></tr>
+            <tr><td><strong>存在范围</strong></td><td>只有 TCP 有连接</td><td>TCP / UDP / ICMP 都有流（无连接协议照样成流）</td></tr>
+            <tr><td><strong>边界由谁定</strong></td><td>协议定：握手开、挥手合</td><td>规则定：首包建流；双侧 FIN / RST / 超时 60s·300s / 收尾冲刷</td></tr>
+            <tr><td><strong>回答的问题</strong></td><td>"这条连接进行到哪一步了？"（状态机）</td><td>"这段通信传了多少、何时始末？"（统计记录）</td></tr>
+            <tr><td><strong>代码载体</strong></td><td>ConnEntry（vector 线性表，第 13 周）</td><td>FlowRecord + FlowTable（unordered_map，本周）</td></tr>
+        </table>
+        <h3>两者的真实关系</h3>
+        <ul>
+            <li>一条 TCP 连接<strong>通常</strong>对应一条流——但这不是定义，是规则恰好在 TCP 上与协议重合；</li>
+            <li>UDP/ICMP 没有连接，却有流——证明流的边界不依赖协议；</li>
+            <li>同五元组断线重连，协议上是两条连接，规则上也是两条流（旧流已写出并删除，新流重新建立）——两种视角在此再次重合，但理由各自独立。</li>
+        </ul>
+        <div class="callout">
+            <p><strong>常见混淆：</strong>把流当成"TCP 连接的别名"。判据很简单——如果一个概念对 UDP 也成立，它就一定是统计规则而不是协议概念。<strong>连接是协议的状态机，流是统计的聚合单位。</strong></p>
+        </div>
+    </section>
+
+    <!-- 5 问题2 -->
+    <section class="slide center">
+        <div class="q-badge">问</div>
+        <p class="q-text">问题 2：flow_table 的目的是什么？</p>
+        <p class="q-hint">提示两个思考角度：<br>① 从承接出发——问题 1 说"流是统计规则"，那么 flow_table 与这条规则是什么关系？<br>② 从输入输出出发——它吃进什么、交出什么？</p>
+    </section>
+
+    <!-- 6 问题2 解答·定位 -->
+    <section class="slide">
+        <span class="a-tag">答 · 定位</span>
+        <p class="a-ref">问题 2：flow_table 的目的是什么？—— 规则与执行者的关系</p>
+        <h3>flow_table 是"流"这条统计规则的代码化身</h3>
+        <p>问题 1 的结论是：流是人为制定的统计规则。规则写在纸上不会自己运行——<strong>flow_table 的存在目的，就是把这条规则落地为可运行的机制</strong>：输入是包，输出是统计记录。</p>
+        <div class="ft-scene">
+            <div class="ft-pipe-wrap">
+                <div class="ft-pipe">
+                    <span class="ft-drop p-tcp"  style="animation-delay: 0s">TCP·SYN</span>
+                    <span class="ft-drop p-udp"  style="animation-delay: 1.05s">UDP·DNS请求</span>
+                    <span class="ft-drop p-tcp"  style="animation-delay: 2.1s">TCP·ACK</span>
+                    <span class="ft-drop p-icmp" style="animation-delay: 3.15s">ICMP·echo</span>
+                </div>
+                <div class="ft-pipe-label">pcap 包流：逐包 Packet，连续不断</div>
+            </div>
+            <div class="ft-arr">→</div>
+            <div class="ft-machine" id="ftMachine">
+                <div class="ft-machine-title">flow_table</div>
+                <div class="ft-machine-sub">归并 · 计量 · 寿命</div>
+            </div>
+            <div class="ft-arr">→</div>
+            <div class="ft-table">
+                <div class="ft-table-title">table_ ：unordered_map&lt;FlowKey, Entry&gt;</div>
+                <div class="ft-bucket" id="bTcp">
+                    <span class="ft-bucket-no">桶#1</span>
+                    <span class="ft-key">FlowKey{…:50000↔…:80, TCP}</span>
+                    <span class="ft-arr2">→</span>
+                    <span class="ft-entry">Entry{ pkt_cnt:<b>0</b> byte_cnt:<b>0</b> }</span>
+                </div>
+                <div class="ft-bucket" id="bUdp">
+                    <span class="ft-bucket-no">桶#2</span>
+                    <span class="ft-key">FlowKey{…:53000↔…:53, UDP}</span>
+                    <span class="ft-arr2">→</span>
+                    <span class="ft-entry">Entry{ pkt_cnt:<b>0</b> byte_cnt:<b>0</b> }</span>
+                </div>
+                <div class="ft-bucket" id="bIcmp">
+                    <span class="ft-bucket-no">桶#3</span>
+                    <span class="ft-key">FlowKey{…↔8.8.4.4:0, ICMP}</span>
+                    <span class="ft-arr2">→</span>
+                    <span class="ft-entry">Entry{ pkt_cnt:<b>0</b> byte_cnt:<b>0</b> }</span>
+                </div>
+            </div>
+        </div>
+        <p class="ft-caption">观察：水管中的包连续流向 flow_table；<strong>同一五元组的包被归并进同一个桶的 Entry</strong>，pkt_cnt / byte_cnt 随之跳动——流在内存里就存成这个样子。</p>
+        <div class="two-col" style="margin-top: 0.6em;">
+            <div class="box">
+                <h3>① FlowKey：第 8 周下发，第 13 周已用，本周复用</h3>
+                <p>五元组归一键的全套计算——<code>FlowKey::make</code> 造键、<code>==</code> 判同、hash 定位——<strong>第 8 周随骨架完整下发，第 13 周在 conn_tracker 中首次使用</strong>，到上周为止已是掌握的旧知识。本周<strong>直接调用、不重写</strong>：图中"包进哪个桶"的答案，上周就有了。</p>
+            </div>
+            <div class="box">
+                <h3>② Entry：本周模块定义，包 → 流的转换器</h3>
+                <p><code>Entry</code> 定义于本周的 flow_table.h。<strong>它不存包</strong>——包看完即弃；它把逐个包的信息<strong>聚合累积</strong>为一条流的记录（<code>rec</code>：计数、字节、起止时间），并携带生命周期状态（last_seen / fin / rst / closing）。<strong>包到流的转换发生在 Entry 上</strong>：包进 Entry，取出的就是 FlowRecord。</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- 7 问题2 解答·目的拆解 -->
+    <section class="slide">
+        <span class="a-tag">答 · 目的拆解</span>
+        <p class="a-ref">问题 2：flow_table 的目的是什么？—— 一个目的，三个子问题</p>
+        <h3>目的拆解：让"流"从概念变成数据，只需回答三个问题</h3>
+        <table>
+            <tr><th>子目的</th><th>回答的问题</th><th>对应机制</th></tr>
+            <tr><td><strong>归并</strong></td><td>这个包属于哪条流？</td><td>FlowKey 判同 + unordered_map 定位（O(1)）</td></tr>
+            <tr><td><strong>计量</strong></td><td>这条流传了多少、何时始末？</td><td>pkt_cnt / byte_cnt（caplen 口径）/ start_ts / end_ts</td></tr>
+            <tr><td><strong>寿命</strong></td><td>这条流何时结束、如何交出？</td><td>关闭条件（FIN/RST）+ 超时（300s/60s）+ 收尾冲刷</td></tr>
+        </table>
+        <div class="callout blue">
+            <p><strong>为什么目的必须先于设计：</strong>四个函数、Entry 结构、closing 标记——所有这些设计都不是凭空而来，而是从这三个子目的反推出来的。目的不明确就谈实现，必然迷失；目的明确了，每个设计决策都能说出"为了哪一条"。</p>
+        </div>
+    </section>
+
+    <!-- 7 问题2 解答·系统位置 -->
+    <section class="slide">
+        <span class="a-tag">答 · 系统位置</span>
+        <p class="a-ref">问题 2：flow_table 的目的是什么？—— 它在整条流水线中站在哪</p>
+        <h3>五层漏斗中的 F6：上游是包，下游是统计记录的去处</h3>
+        <div class="flow">
+            <span class="node">pcap 文件</span><span class="arrow">→</span>
+            <span class="node">F1 读取</span><span class="arrow">→</span>
+            <span class="node">F2-F4 协议解析</span><span class="arrow">→</span>
+            <span class="node new">F6 flow_table<br>（本周）</span><span class="arrow">→</span>
+            <span class="node out">flows 表 / conn.jsonl</span>
+        </div>
+        <h3>目的的三个边界——flow_table 不做什么，同样是目的的一部分</h3>
+        <ul>
+            <li><strong>不解析包</strong>：F2-F4 已把字节解析成字段，flow_table 只消费现成的 Packet 结构；</li>
+            <li><strong>不写库写文件</strong>：交出 FlowRecord 即止，写出归 main.cpp 的 write_flows——"哪些流该走"与"走去哪里"职责分离；</li>
+            <li><strong>不逐包留档</strong>：包的内容处理后不保留，表中只保留聚合统计结果（数据在包里，规律在流里）。</li>
+        </ul>
+        <div class="callout">
+            <p><strong>与 main 的契约关系：</strong>flow_table 的目的要在 main 的三个调用时机中兑现——每包 <code>process_packet</code>（归并计量）、整分 <code>flush_expired</code>（超时出口）、收尾 <code>close_all</code>（兜底出口）。<strong>目的定时机，时机定接口</strong>——四个函数签名由此冻结，学生只填函数体。</p>
+        </div>
+        <div class="punchline">包是原始数据，流经抽象统计而成。<small>flow_table 的目的：执行这次抽象统计：输入包，输出统计记录</small></div>
+    </section>
+
+    <!-- 9 问题3 -->
+    <section class="slide center">
+        <div class="q-badge">问</div>
+        <p class="q-text">问题 3：FlowRecord 和 FlowTable 是什么关系？</p>
+        <p class="q-hint">提示两个思考角度：<br>① 从位置出发——FlowRecord 在 FlowTable 里面，还是外面？<br>② 从职责出发——谁管过程，谁管结果？</p>
+    </section>
+
+    <!-- 10 问题3 解答 -->
+    <section class="slide">
+        <span class="a-tag">答 · 三层关系</span>
+        <p class="a-ref">问题 3：FlowRecord 和 FlowTable 是什么关系？—— 组成 · 产出 · 分工</p>
+        <div class="fr-wrap">
+            <div class="fr-outer">
+                <div class="fr-outer-title">FlowTable（管理者）</div>
+                <div class="fr-map">
+                    <div class="fr-map-title">table_ ：unordered_map&lt;FlowKey, Entry&gt;</div>
+                    <div class="fr-entry">
+                        <span class="fr-rec">rec: FlowRecord</span>
+                        <span class="fr-meta">+ last_seen · fin_a/fin_b · rst · closing</span>
+                    </div>
+                    <div class="fr-entry">
+                        <span class="fr-rec">rec: FlowRecord</span>
+                        <span class="fr-meta">+ last_seen · fin_a/fin_b · rst · closing</span>
+                    </div>
+                    <div class="fr-entry">
+                        <span class="fr-rec">rec: FlowRecord</span>
+                        <span class="fr-meta">+ last_seen · fin_a/fin_b · rst · closing</span>
+                    </div>
+                </div>
+            </div>
+            <div class="ft-arr">→</div>
+            <div class="fr-out">
+                <div class="fr-outcard"><span class="t">flush_expired / close_all</span><br>返回 vector&lt;FlowRecord&gt;——只取绿色的 rec，内部状态不出表</div>
+                <div class="fr-outcard"><span class="t">write_flows（main）</span><br>→ flows 表 / conn.jsonl，一行一条流</div>
+            </div>
+        </div>
+        <table>
+            <tr><th>关系</th><th>说明</th></tr>
+            <tr><td><strong>组成</strong></td><td>FlowRecord 是 FlowTable 内部数据的一部分：每个 Entry 内嵌一个 rec——表在，记录在其中累积</td></tr>
+            <tr><td><strong>产出</strong></td><td>FlowTable 是生产者，FlowRecord 是产品：流结束时，rec 被取出、移出表、交付下游</td></tr>
+            <tr><td><strong>分工</strong></td><td>FlowTable 管过程（归并、计量、寿命），FlowRecord 管结果（9 字段干净输出，不含任何内部状态）</td></tr>
+        </table>
+        <div class="callout blue">
+            <p><strong>为什么必须分成两个 struct：</strong>若把 fin_a、closing 等内部字段塞进 FlowRecord，输出就夹带了"过程痕迹"——下游（exporter、数据库、第 16 周联调）只应依赖稳定的结果结构。组成上内嵌、输出上剥离：<strong>Entry = FlowRecord（对外）+ 生命周期状态（对内）</strong>，一条边界两种用途。</p>
+        </div>
+        <div class="punchline">FlowRecord 是结果，FlowTable 是产生并管理结果的机制。<small>记录在表内累积，出表只交记录——管理者与产品，过程与结果</small></div>
+    </section>
+
+    <!-- 11 问题4 -->
+    <section class="slide center">
+        <div class="q-badge">问</div>
+        <p class="q-text">问题 4：FlowRecord 和 FlowTable 中的字段<br>有重叠的地方吗？</p>
+        <p class="q-hint">提示：把三个 struct 的字段全部摆出来逐一对照——<br>FlowRecord（9 个）、Entry（rec + 5 个）、FlowKey（5 个）。<br>重叠不止一处，且每处重叠都是<strong>有意为之</strong>。</p>
+    </section>
+
+    <!-- 12 问题4 解答 -->
+    <section class="slide">
+        <span class="a-tag">答 · 两处有意重叠</span>
+        <p class="a-ref">问题 4：FlowRecord 和 FlowTable 中的字段有重叠吗？</p>
+        <h3>先厘清比较对象：FlowTable 类本身没有业务字段</h3>
+        <p>FlowTable 唯一的成员是 <code>table_</code>（容器），业务字段都在它装的两种 struct 里——真正有可比性的是 <strong>FlowRecord、Entry、FlowKey</strong> 三方对照：</p>
+        <table>
+            <tr><th>字段</th><th>FlowRecord（输出记录）</th><th>Entry（生命周期）</th><th>FlowKey（判同键）</th></tr>
+            <tr><td>五元组（IP×2、端口×2、协议）</td><td class="dup">✔ 存一份（首包方向）</td><td>—（经 rec 间接持有）</td><td class="dup">✔ 存一份（归一序）</td></tr>
+            <tr><td>start_ts / pkt_cnt / byte_cnt</td><td>✔</td><td>—</td><td>—</td></tr>
+            <tr><td class="dup">end_ts ↔ last_seen</td><td class="dup">✔ end_ts（对外输出）</td><td class="dup">✔ last_seen（对内判超时）</td><td>—</td></tr>
+            <tr><td>fin_a / fin_b / rst / closing</td><td>—</td><td>✔（仅对内）</td><td>—</td></tr>
+        </table>
+        <h3>重叠①：end_ts 与 last_seen——数值恒等，职责分家</h3>
+        <p>两者都等于"最后一个包的秒"，每包同步刷新——数值上完全重复。但不合并：<code>end_ts</code> 在 rec 里，是<strong>交出去的结果</strong>；<code>last_seen</code> 在 Entry 里，是<strong>内部的超时判据</strong>。合并意味着输出结构暴露内部状态字段，或判据依赖输出结构——两个方向都破坏分工。</p>
+        <h3>重叠②：五元组存了两份——键一份，记录一份</h3>
+        <p>FlowKey 里有完整的五元组，rec 里又存一份。允许的冗余换来两个不可替代的好处：① <strong>输出自足</strong>——flush 时取 rec 即走，无需回查键；② <strong>方向语义不同</strong>——键是归一序（谁大谁小排列，方向信息被抹掉），rec 按<strong>首包方向</strong>展开 src/dst——这正是 Wireshark Conversations 的方向口径，从键里恢复不出来。</p>
+        <div class="punchline">重叠的是数值，不重叠的是职责。<small>两处重复都是有意设计：一处分开"输出与判据"，一处分开"定位与方向"</small></div>
+    </section>
+
+    <!-- 13 附页：FlowRecord 字段思维导图 -->
+    <section class="slide">
+        <span class="a-tag">附 · 字段思维导图</span>
+        <p class="a-ref">承接问题 4：FlowRecord 的九个字段，逐个看懂——四组分支对应四个业务问题</p>
+        <div class="mind">
+            <div class="mind-root">FlowRecord<small>一条流的完整统计记录<br>9 个字段 = flows 表一行</small></div>
+            <div class="mind-trunk"></div>
+            <div class="mind-branches">
+                <div class="mind-branch b-id">
+                    <div class="mb-head">身份 · 谁和谁通信？（4 字段）</div>
+                    <span class="leaf"><b>src_ip / src_port</b>　发起方——首包方向定，建流后不再变</span>
+                    <span class="leaf"><b>dst_ip / dst_port</b>　对端</span>
+                    <div class="mb-note">全链路唯一保留"谁发起"的地方（键是归一序，方向已被抹掉）；ICMP 无端口记 0。</div>
+                </div>
+                <div class="mind-branch b-proto">
+                    <div class="mb-head">协议 · 用什么协议说？（1 字段）</div>
+                    <span class="leaf"><b>protocol</b>　6=TCP ｜ 17=UDP ｜ 1=ICMP</span>
+                    <div class="mb-note">决定超时阈值（TCP 300s / 其余 60s），也是与 Wireshark Conversations 分页比对的依据。</div>
+                </div>
+                <div class="mind-branch b-time">
+                    <div class="mb-head">时间 · 何时开始、何时结束？（2 字段）</div>
+                    <span class="leaf"><b>start_ts</b>　首包时间（建流时赋值，此后不变）</span>
+                    <span class="leaf"><b>end_ts</b>　末包时间（每包刷新）</span>
+                    <div class="mb-note">Unix 秒（ts_us ÷ 10⁶）；end_ts 与 Entry.last_seen 同值不同责——一个对外输出，一个对内判超时。</div>
+                </div>
+                <div class="mind-branch b-cnt">
+                    <div class="mb-head">计量 · 传了多少？（2 字段）</div>
+                    <span class="leaf"><b>pkt_cnt</b>　双向合计包数（建流置 1，每包 +1）</span>
+                    <span class="leaf"><b>byte_cnt</b>　双向合计字节（每包 += caplen）</span>
+                    <div class="mb-note">不拆方向——与 Wireshark Conversations 的 Packets / Bytes 列同口径，比对逐字段相等。</div>
+                </div>
+            </div>
+        </div>
+        <div class="callout blue">
+            <p><strong>记忆法：</strong>四组分支 = 四个业务问题——<strong>谁和谁（身份）、用什么说（协议）、何时说（时间）、说了多少（计量）</strong>。九个字段一个不多一个不少：加任何一个超出契约口径，减任何一个答不全这段通信。</p>
+        </div>
+    </section>
+
+    <!-- 14 附页：FlowTable 方法思维导图 -->
+    <section class="slide">
+        <span class="a-tag">附 · 方法思维导图</span>
+        <p class="a-ref">FlowTable 的四个方法——每个方法一句话说清作用，对应 main 的三个调用时机 + 一个测试口</p>
+        <div class="mind">
+            <div class="mind-root">FlowTable<small>四个 public 方法<br>签名骨架期冻结</small></div>
+            <div class="mind-trunk"></div>
+            <div class="mind-branches">
+                <div class="mind-branch m-proc">
+                    <div class="mb-head">process_packet —— 每包归并的主入口</div>
+                    <span class="leaf">一句话：<b>造键查表——未命中则建流，命中则累计，TCP 顺带判别关闭条件</b></span>
+                    <div class="mb-note">调用时机：每解析完一个包（main 回调内）。输入 const Packet&amp;，只读包、不回写。</div>
+                </div>
+                <div class="mind-branch m-flush">
+                    <div class="mb-head">flush_expired —— 整分钟边界的出口</div>
+                    <span class="leaf">一句话：<b>全表扫描，把已关闭或超时的流取出移交、从表中删除</b></span>
+                    <div class="mb-note">调用时机：包时间戳跨过整分。先收集待删键、扫完统一删（遍历中 erase 迭代器失效）。</div>
+                </div>
+                <div class="mind-branch m-close">
+                    <div class="mb-head">close_all —— 收尾冲刷</div>
+                    <span class="leaf">一句话：<b>观测结束，表中剩余流全部取出移交、清空流表，不遗漏</b></span>
+                    <div class="mb-note">调用时机：输入文件读完。std::move 移出记录；漏调则流数系统性偏少。</div>
+                </div>
+                <div class="mind-branch m-count">
+                    <div class="mb-head">active_count —— 测试的观测口</div>
+                    <span class="leaf">一句话：<b>返回表中活动流数，让单测不碰内部数据也能验证行为</b></span>
+                    <div class="mb-note">const 成员函数，只读不改。table_ 是 private，这是外部唯一能看到"表里有多少"的窗口。</div>
+                </div>
+            </div>
+        </div>
+        <div class="callout blue">
+            <p><strong>记忆法：</strong>四个方法 = 流的四种时刻——<strong>到达归并（process_packet）、定期清点（flush_expired）、收尾全交（close_all）、数量查询（active_count）</strong>。前三个对应 main 的三个调用时机，最后一个只为测试存在。</p>
+        </div>
+    </section>
+
+    <!-- 15 附页：process_packet 流程动图 -->
+    <section class="slide">
+        <span class="a-tag">附 · 动图演示</span>
+        <p class="a-ref">process_packet 的处理流程——三种包走三条路径：新流建立、已有流更新、无关包过滤（自动循环播放）</p>
+        <div class="pp-scenario" id="ppScenario"></div>
+        <div class="pp-chart" id="ppChart">
+            <div class="pp-token" id="ppToken"></div>
+            <div class="pp-row">
+                <div class="pp-node" id="ppN1">① 过滤<small>has_ipv4 且 TCP/UDP/ICMP？</small></div>
+                <div class="pp-exit" id="ppExit">直接 return<small>不进流表（逐包日志仍记录）</small></div>
+            </div>
+            <div class="pp-down">▼</div>
+            <div class="pp-row"><div class="pp-node" id="ppN2">② 造键<small>FlowKey::make(五元组)——第 13 周已就绪</small></div></div>
+            <div class="pp-down">▼</div>
+            <div class="pp-row"><div class="pp-node" id="ppN3">③ 查表<small>table_.find(key)：命中？</small></div></div>
+            <div class="pp-down">▼ 未命中 ←→ 命中 ▼</div>
+            <div class="pp-row pp-split">
+                <div class="pp-node" id="ppN4a">④a 建流（新建）<small>rec 记首包方向 · pkt_cnt=1 · byte_cnt=caplen</small></div>
+                <div class="pp-node" id="ppN4b">④b 更新（累计）<small>pkt_cnt+1 · byte_cnt+=caplen · 刷新 end_ts/last_seen</small></div>
+            </div>
+            <div class="pp-down">▼</div>
+            <div class="pp-row"><div class="pp-node" id="ppN5">⑤ TCP 关闭判别<small>方向判断 → fin/rst 置位 → 双侧 FIN 或 RST 凑齐置 closing</small></div></div>
+            <div class="pp-down">▼</div>
+            <div class="pp-row"><div class="pp-node pp-end" id="ppN6">⑥ 返回<small>本包处理完毕，Entry 留在表中继续等待</small></div></div>
+        </div>
+        <p class="pp-caption" id="ppCaption"></p>
+        <div class="callout blue" style="max-width: 900px; margin: 4px auto 0;">
+            <p><strong>处理完毕得到什么结果？</strong>返回值是 void——结果不在返回值里，而在 <strong>table_ 的状态变更</strong>里：场景① 表中<strong>多一个 Entry</strong>（新建流，active_count +1）；场景② 对应 Entry 的 <strong>rec 计数更新、可能置 closing</strong>（active_count 不变）；场景③ <strong>无任何变化</strong>。真正的 FlowRecord 输出要等流走到终点，由 flush_expired / close_all 交出——process_packet 只负责正确累计，不负责写出。</p>
+        </div>
+    </section>
+
+    <!-- 16 附页：flush_expired 动图 -->
+    <section class="slide">
+        <span class="a-tag">附 · 动图演示</span>
+        <p class="a-ref">flush_expired 的两段式处理——扫描产生 dead 名单，再按名单统一取删（自动循环播放）</p>
+        <div class="fl-step" id="flStep"></div>
+        <div class="fl-scene">
+            <div class="fl-panel" id="flTable">
+                <div class="fl-panel-title">table_（本轮扫描前 4 条流）</div>
+                <div class="fl-row" id="flA">
+                    <span class="fl-name">流A · TCP</span>
+                    <span class="fl-state">closing = true</span>
+                    <span class="fl-verdict" id="fvA"></span>
+                </div>
+                <div class="fl-row" id="flB">
+                    <span class="fl-name">流B · UDP</span>
+                    <span class="fl-state">idle = 75s &gt; 60s</span>
+                    <span class="fl-verdict" id="fvB"></span>
+                </div>
+                <div class="fl-row" id="flC">
+                    <span class="fl-name">流C · TCP</span>
+                    <span class="fl-state">idle = 100s &lt; 300s</span>
+                    <span class="fl-verdict" id="fvC"></span>
+                </div>
+                <div class="fl-row" id="flD">
+                    <span class="fl-name">流D · ICMP</span>
+                    <span class="fl-state">idle = 30s &lt; 60s</span>
+                    <span class="fl-verdict" id="fvD"></span>
+                </div>
+            </div>
+            <div class="fl-panel" id="flDeadP">
+                <div class="fl-panel-title">dead：待删键名单<br>（vector&lt;FlowKey&gt;）</div>
+                <div id="flDead"></div>
+                <div class="mb-note" style="margin-top:6px;">仅记录待删的键——遍历时不能 erase，先收集、扫完统一删</div>
+            </div>
+            <div class="fl-panel" id="flOutP">
+                <div class="fl-panel-title">out：移交清单<br>（vector&lt;FlowRecord&gt;）</div>
+                <div id="flOut"></div>
+                <div class="mb-note" style="margin-top:6px;">保存待移交的 FlowRecord——作为返回值，交 main 的 write_flows 写出</div>
+            </div>
+        </div>
+        <p class="pp-caption" id="flCap"></p>
+    </section>
+
+    <!-- 17 附页：close_all 动图 -->
+    <section class="slide">
+        <span class="a-tag">附 · 动图演示</span>
+        <p class="a-ref">close_all 的收尾流程——无筛选全取、std::move 移交、clear 清表（按 → 键逐步播放）</p>
+        <div class="fl-step" id="caStep"></div>
+        <div class="fl-scene" style="grid-template-columns: 1.2fr 0.2fr 1.2fr;">
+            <div class="fl-panel" id="caTableP">
+                <div class="fl-panel-title">table_（文件读完时，还剩 3 条未结束的流）</div>
+                <div class="fl-row" id="caE">
+                    <span class="fl-name">流E · TCP</span>
+                    <span class="fl-state">挥手只来了一半（fin_a=true, fin_b=false）</span>
+                    <span class="fl-verdict" id="cvE"></span>
+                </div>
+                <div class="fl-row" id="caF">
+                    <span class="fl-name">流F · UDP</span>
+                    <span class="fl-state">idle = 20s &lt; 60s，未超时</span>
+                    <span class="fl-verdict" id="cvF"></span>
+                </div>
+                <div class="fl-row" id="caG">
+                    <span class="fl-name">流G · TCP</span>
+                    <span class="fl-state">idle = 2s，活跃中</span>
+                    <span class="fl-verdict" id="cvG"></span>
+                </div>
+                <div class="mb-note" style="margin-top:6px;" id="caNote">它们都没有"结束"，但录像带播完了——等不到各自的终点</div>
+            </div>
+            <div class="ft-arr" style="align-self:center;">→</div>
+            <div class="fl-panel" id="caOutP">
+                <div class="fl-panel-title">out：移交清单<br>（vector&lt;FlowRecord&gt;）</div>
+                <div id="caOut"></div>
+                <div class="mb-note" style="margin-top:6px;">无 dead 名单——不筛选，直接全取</div>
+            </div>
+        </div>
+        <p class="pp-caption" id="caCap"></p>
+        <div class="punchline" style="font-size:1.6rem;">close_all 不是流的终点，而是观测的终点。<small>文件读完即停止观测——表中所有流无论是否达到结束条件，全部写出</small></div>
+    </section>
+
+    <!-- 18 课后思考 -->
+    <section class="slide center">
+        <div class="q-badge" style="background: var(--accent);">思</div>
+        <p class="q-text">为什么会有"流"这种创造？</p>
+        <p class="q-hint">下节课揭晓</p>
+    </section>
+
+</div>
+
+<div class="nav">
+    <button id="prevBtn">← 上一页</button>
+    <span class="page" id="pageNo">1 / 5</span>
+    <button id="nextBtn">下一页 →</button>
+</div>
+
+<script>
+    const slides = document.querySelectorAll('.slide');
+    let cur = 0;
+    function show(i) {
+        cur = Math.max(0, Math.min(slides.length - 1, i));
+        slides.forEach((s, idx) => s.classList.toggle('active', idx === cur));
+        document.getElementById('pageNo').textContent = (cur + 1) + ' / ' + slides.length;
+    }
+    const stepAnims = [];   // 分步动画注册表（16/17 页等），由按键逐步控制
+    function animOnCur() { return stepAnims.find(a => slides[cur].contains(a.el)); }
+    function goNext() {
+        const a = animOnCur();
+        if (a && !a.atEnd()) { a.next(); return; }
+        show(cur + 1);
+    }
+    function goPrev() {
+        const a = animOnCur();
+        if (a && !a.atStart()) { a.prev(); return; }
+        show(cur - 1);
+    }
+    document.getElementById('prevBtn').onclick = goPrev;
+    document.getElementById('nextBtn').onclick = goNext;
+    document.addEventListener('keydown', e => {
+        if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') goNext();
+        if (e.key === 'ArrowLeft' || e.key === 'PageUp') goPrev();
+    });
+    show(0);
+
+    /* 包进记录出动图：包流经 flow_table，按节拍归并进 table_ 的桶 */
+    (function () {
+        const machine = document.getElementById('ftMachine');
+        if (!machine) return;
+        const buckets = {
+            6:  { el: document.getElementById('bTcp'),  pkt: 0, bytes: 0 },
+            17: { el: document.getElementById('bUdp'),  pkt: 0, bytes: 0 },
+            1:  { el: document.getElementById('bIcmp'), pkt: 0, bytes: 0 }
+        };
+        // 模拟 sample.pcap 的包序列（TCP 握手/数据/挥手、UDP 请求应答、ICMP echo 对）
+        const seq = [
+            { proto: 6,  bytes: 66  }, { proto: 17, bytes: 75  },
+            { proto: 6,  bytes: 66  }, { proto: 1,  bytes: 56  },
+            { proto: 6,  bytes: 202 }, { proto: 17, bytes: 75  },
+            { proto: 1,  bytes: 56  }, { proto: 6,  bytes: 66  }
+        ];
+        const STEP_MS = 1700;
+        let idx = 0;
+        function step() {
+            const s = seq[idx % seq.length];
+            idx++;
+            machine.classList.add('pulse');
+            setTimeout(() => machine.classList.remove('pulse'), 320);
+            const b = buckets[s.proto];
+            b.pkt += 1;
+            b.bytes += s.bytes;
+            b.el.classList.add('on');
+            const nums = b.el.querySelectorAll('.ft-entry b');
+            nums[0].textContent = b.pkt;
+            nums[1].textContent = b.bytes;
+            b.el.classList.remove('bump');
+            void b.el.offsetWidth;   // 重新触发弹跳动画
+            b.el.classList.add('bump');
+            if (idx % seq.length === 0) setTimeout(reset, STEP_MS + 1200);
+        }
+        function reset() {
+            for (const k in buckets) {
+                const b = buckets[k];
+                b.pkt = 0; b.bytes = 0;
+                b.el.classList.remove('on');
+                const nums = b.el.querySelectorAll('.ft-entry b');
+                nums[0].textContent = '0';
+                nums[1].textContent = '0';
+            }
+        }
+        setInterval(step, STEP_MS);
+        setTimeout(step, 600);
+    })();
+
+    /* process_packet 流程动图：三种包走三条路径，循环演示 */
+    (function () {
+        const chart = document.getElementById('ppChart');
+        if (!chart) return;
+        const token  = document.getElementById('ppToken');
+        const scenEl = document.getElementById('ppScenario');
+        const capEl  = document.getElementById('ppCaption');
+        const N = id => document.getElementById(id);
+        const scenarios = [
+            { title: '场景 ①：TCP SYN —— 新流首包（建流路径）', color: '#2563eb', steps: [
+                ['ppN1', '过滤：has_ipv4 且是 TCP → 放行'],
+                ['ppN2', '造键：FlowKey::make(五元组) 得到归一键'],
+                ['ppN3', '查表：find(key) —— 未命中，表中没有这条流'],
+                ['ppN4a', '建流：rec 记首包方向，pkt_cnt=1，byte_cnt=caplen（新建 Entry）'],
+                ['ppN5', 'TCP 判别：SYN 不带 FIN/RST → 不置 closing'],
+                ['ppN6', '返回：新流的 Entry 已入表，等待后续包'],
+            ]},
+            { title: '场景 ②：TCP FIN,ACK —— 老流的挥手包（更新路径）', color: '#ea580c', steps: [
+                ['ppN1', '过滤：通过'],
+                ['ppN2', '造键：同一个五元组 → 同一个键（正反向归一）'],
+                ['ppN3', '查表：find(key) —— 命中，这条流存在'],
+                ['ppN4b', '更新：pkt_cnt+1、byte_cnt+=caplen、刷新 end_ts/last_seen（累计）'],
+                ['ppN5', 'TCP 判别：FIN 按方向置位……双侧凑齐 → closing=true（可写出，不删）'],
+                ['ppN6', '返回：流已标记可写出，最后的 ACK 到来仍会记入本流'],
+            ]},
+            { title: '场景 ③：ARP 包 —— 与流表无关（过滤路径）', color: '#dc2626', steps: [
+                ['ppN1', '过滤：非 IPv4 → 拦截'],
+                ['ppExit', '直接 return：不进流表——有意的范围裁剪（判据 4.5-1 只比 TCP/UDP/ICMP）'],
+            ]},
+        ];
+        function clearHi() { chart.querySelectorAll('.on').forEach(e => e.classList.remove('on')); }
+        function moveTo(el) {
+            token.style.top  = (el.offsetTop + el.offsetHeight / 2 - 9) + 'px';
+            token.style.left = (el.offsetLeft + el.offsetWidth / 2 - 9) + 'px';
+        }
+        function runScenario(i) {
+            const sc = scenarios[i % scenarios.length];
+            scenEl.textContent = sc.title;
+            scenEl.style.color = sc.color;
+            token.style.background = sc.color;
+            token.style.boxShadow = '0 0 0 5px ' + sc.color + '44';
+            let t = 500;
+            sc.steps.forEach(st => {
+                setTimeout(() => {
+                    clearHi();
+                    const el = N(st[0]);
+                    el.classList.add('on');
+                    moveTo(el);
+                    capEl.textContent = st[1];
+                }, t);
+                t += 1400;
+            });
+            setTimeout(() => { clearHi(); runScenario(i + 1); }, t + 1100);
+        }
+        runScenario(0);
+    })();
+
+    /* flush_expired 分步动图：按键逐步控制（→ 下一步，← 上一步，步进完再翻页） */
+    (function () {
+        const stepEl = document.getElementById('flStep');
+        if (!stepEl) return;
+        const capEl = document.getElementById('flCap');
+        const E = id => document.getElementById(id);
+        const rows = ['flA', 'flB', 'flC', 'flD'];
+        function clearAll() {
+            rows.forEach(r => E(r).classList.remove('scan', 'gone'));
+            ['fvA', 'fvB', 'fvC', 'fvD'].forEach(v => { E(v).textContent = ''; E(v).className = 'fl-verdict'; });
+            E('flDead').innerHTML = ''; E('flOut').innerHTML = '';
+            E('flDeadP').classList.remove('hot'); E('flOutP').classList.remove('hot');
+        }
+        function scan(row) { rows.forEach(r => E(r).classList.remove('scan')); E(row).classList.add('scan'); }
+        function verdict(id, yes) {
+            const v = E(id);
+            v.textContent = yes ? '✓ 结束' : '✗ 存活';
+            v.classList.add(yes ? 'yes' : 'no');
+        }
+        function chip(box, text, cls) {
+            const c = document.createElement('span');
+            c.className = 'fl-chip' + (cls ? ' ' + cls : '');
+            c.textContent = text;
+            E(box).appendChild(c);
+        }
+        const steps = [
+            { t: '第①步：全表扫描——逐条判定结束条件（closing 或 idle 超阈值）',
+              c: '流A（TCP）：closing = true → 结束，keyA 进入 dead 名单',
+              fx() { scan('flA'); verdict('fvA', true); chip('flDead', 'keyA'); E('flDeadP').classList.add('hot'); } },
+            { t: '第①步：全表扫描——逐条判定结束条件',
+              c: '流B（UDP）：idle 75s > 60s → 结束，keyB 进入 dead 名单',
+              fx() { scan('flB'); verdict('fvB', true); chip('flDead', 'keyB'); } },
+            { t: '第①步：全表扫描——逐条判定结束条件',
+              c: '流C（TCP）：idle 100s < 300s → 存活，留在表中',
+              fx() { scan('flC'); verdict('fvC', false); } },
+            { t: '第①步：全表扫描——逐条判定结束条件',
+              c: '流D（ICMP）：idle 30s < 60s → 存活。扫描完成，dead = { keyA, keyB }',
+              fx() { scan('flD'); verdict('fvD', false); } },
+            { t: '第②步：扫描完毕——dead 名单定型（keyA、keyB）',
+              c: '先收集、后删除：两段式写法避开"遍历中 erase 迭代器失效"的坑',
+              fx() { rows.forEach(r => E(r).classList.remove('scan')); } },
+            { t: '第③步：按名单逐键处理——取 rec 放入 out，从 table_ 删除',
+              c: '处理 keyA：recA 移交 out，流A 节点移除（虚线淡出）',
+              fx() { E('flOutP').classList.add('hot'); E('flA').classList.add('gone'); chip('flOut', 'recA', 'rec'); } },
+            { t: '第③步：按名单逐键处理',
+              c: '处理 keyB：recB 移交 out，流B 节点移除——表中只剩存活的流C、流D',
+              fx() { E('flB').classList.add('gone'); chip('flOut', 'recB', 'rec'); } },
+            { t: '第④步：return out → main 的 write_flows 双写（flows 表 + conn.jsonl）',
+              c: '一轮结束：dead 是过程产物，out 是交付成果——流A、流B 完成从表到库的旅程',
+              fx() { } },
+        ];
+        let ptr = 0;
+        function apply(n) {
+            ptr = Math.max(0, Math.min(steps.length, n));
+            clearAll();
+            for (let i = 0; i < ptr; i++) steps[i].fx();
+            if (ptr === 0) {
+                stepEl.textContent = 'flush_expired 两段式演示 —— 按 → 键逐步播放';
+                capEl.textContent = '';
+            } else {
+                stepEl.textContent = steps[ptr - 1].t + '　（' + ptr + ' / ' + steps.length + '）';
+                capEl.textContent = steps[ptr - 1].c;
+            }
+        }
+        stepAnims.push({
+            el: stepEl,
+            next: () => apply(ptr + 1),
+            prev: () => apply(ptr - 1),
+            atEnd: () => ptr >= steps.length,
+            atStart: () => ptr <= 0
+        });
+        apply(0);
+    })();
+
+    /* close_all 分步动图：收尾——无筛选全取、move 移交、clear 清表 */
+    (function () {
+        const stepEl = document.getElementById('caStep');
+        if (!stepEl) return;
+        const capEl = document.getElementById('caCap');
+        const E = id => document.getElementById(id);
+        const rows = ['caE', 'caF', 'caG'];
+        const verdicts = ['cvE', 'cvF', 'cvG'];
+        function clearAll() {
+            rows.forEach(r => E(r).classList.remove('pick', 'gone'));
+            verdicts.forEach(v => { E(v).textContent = ''; E(v).className = 'fl-verdict'; });
+            E('caOut').innerHTML = '';
+            E('caOutP').classList.remove('hot');
+            E('caNote').textContent = '它们都没有"结束"，但录像带播完了——等不到各自的终点';
+        }
+        function chip(text) {
+            const c = document.createElement('span');
+            c.className = 'fl-chip rec';
+            c.textContent = text;
+            E('caOut').appendChild(c);
+        }
+        const steps = [
+            { t: '第①步：触发时机——输入文件读完，观测结束',
+              c: '三条流均未达到结束条件：未凑齐关闭条件、也未超时空闲——但包的时间轴已结束',
+              fx() { } },
+            { t: '第②步：无筛选，全部入选——不需要 dead 名单',
+              c: '对比 flush_expired：没有判定、没有待删名单——close_all 不做筛选，所有流全部取出',
+              fx() { rows.forEach(r => E(r).classList.add('pick')); E('caNote').textContent = '全部入选：close_all 无条件取走每一条流'; } },
+            { t: '第③步：std::move 逐条移出记录',
+              c: 'recE 移交 out——所有权整体转移（string 不逐个复制），流E 节点腾空',
+              fx() { E('caE').classList.remove('pick'); E('caE').classList.add('gone'); E('cvE').textContent = '已取走'; E('cvE').classList.add('yes'); chip('recE'); E('caOutP').classList.add('hot'); } },
+            { t: '第③步：std::move 逐条移出记录',
+              c: 'recF 移交 out——这条 UDP 流未达到 60 秒超时，由 close_all 统一写出',
+              fx() { E('caF').classList.remove('pick'); E('caF').classList.add('gone'); E('cvF').textContent = '已取走'; E('cvF').classList.add('yes'); chip('recF'); } },
+            { t: '第③步：std::move 逐条移出记录',
+              c: 'recG 移交 out——活跃中的流也照常归档：end_ts 定格在最后一个观测到的包',
+              fx() { E('caG').classList.remove('pick'); E('caG').classList.add('gone'); E('cvG').textContent = '已取走'; E('cvG').classList.add('yes'); chip('recG'); } },
+            { t: '第④步：table_.clear()——清空流表',
+              c: '表已清空：观测期内的所有统计记录全部交出——close_all 之后 active_count() = 0',
+              fx() { } },
+            { t: '第⑤步：return out → main 的 write_flows 双写（flows 表 + conn.jsonl）',
+              c: '收尾完成：三条终点路径（关闭条件 / 空闲超时 / 收尾冲刷）至此全部走完——每条流保证有且只有一次写出',
+              fx() { } },
+        ];
+        let ptr = 0;
+        function apply(n) {
+            ptr = Math.max(0, Math.min(steps.length, n));
+            clearAll();
+            for (let i = 0; i < ptr; i++) steps[i].fx();
+            if (ptr === 0) {
+                stepEl.textContent = 'close_all 收尾演示 —— 按 → 键逐步播放';
+                capEl.textContent = '';
+            } else {
+                stepEl.textContent = steps[ptr - 1].t + '　（' + ptr + ' / ' + steps.length + '）';
+                capEl.textContent = steps[ptr - 1].c;
+            }
+        }
+        stepAnims.push({
+            el: stepEl,
+            next: () => apply(ptr + 1),
+            prev: () => apply(ptr - 1),
+            atEnd: () => ptr >= steps.length,
+            atStart: () => ptr <= 0
+        });
+        apply(0);
+    })();
+</script>
+</body>
+</html>
